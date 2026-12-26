@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import SaveManager from "../managers/SaveManager.js";
 
 export default class GameScene extends Phaser.Scene {
 
@@ -15,7 +16,7 @@ export default class GameScene extends Phaser.Scene {
         // خلفية ثابتة تملأ الشاشة
         // =========================
         this.background = this.add.image(width / 2, height / 2, "background");
-        this.background.setDisplaySize(width, height)
+        this.background.setDisplaySize(width * 1.16, height * 1.16)
         this.background.setDepth(0);
      
         if (this.cache.audio.exists("music") && this.registry.get("musicOn") !== false) {
@@ -84,9 +85,25 @@ export default class GameScene extends Phaser.Scene {
         this.isDucking = false;
         this.invincible = false;
         this.gameOver = false;
+        this.isPaused = false;
+        this.bestScore = SaveManager.getBestScore();
 
         const isDesktop = this.sys.game.device.os.desktop;
         this.duckScaleFactor = isDesktop ? 0.55 : 0.4;
+
+        // =========================
+        // إحساس الحركة: خطوط السرعة + اهتزاز الكاميرا
+        // =========================
+        this.camSway = 0;
+        this.speedLines = this.add.graphics().setDepth(45);
+        this.lineData = [];
+        for (let i = 0; i < 20; i++) {
+            this.lineData.push({
+                a: Phaser.Math.FloatBetween(Math.PI * 0.18, Math.PI * 0.82),
+                r: Math.random(),
+                len: Phaser.Math.FloatBetween(0.10, 0.22)
+            });
+        }
 
         // =========================
         // العوائق والعملات
@@ -101,6 +118,15 @@ export default class GameScene extends Phaser.Scene {
         this.zSpeed = this.zBaseSpeed;
         this.zRampRate = 0.4;
         this.elapsedTime = 0;
+
+        // =========================
+        // زرار الإيقاف المؤقت
+        // =========================
+        this.pauseBtn = this.add.text(width - 16, 16, "II", {
+            fontSize: "20px", fontStyle: "bold", color: "#ffffff",
+            backgroundColor: "#000000", padding: { left: 14, right: 14, top: 8, bottom: 8 }
+        }).setOrigin(1, 0).setAlpha(0.65).setDepth(120).setInteractive({ useHandCursor: true });
+        this.pauseBtn.on("pointerdown", () => this.togglePause());
 
         // =========================
         // HUD
@@ -308,7 +334,7 @@ export default class GameScene extends Phaser.Scene {
 
     update(time, delta) {
 
-        if (this.gameOver) return;
+        if (this.gameOver || this.isPaused) return;
 
         if (Phaser.Input.Keyboard.JustDown(this.cursors.up)) this.tryJump();
         if (Phaser.Input.Keyboard.JustDown(this.cursors.left)) this.changeLane(-1);
@@ -320,6 +346,15 @@ export default class GameScene extends Phaser.Scene {
 
         this.elapsedTime += dt;
         this.zSpeed = Math.min(this.zMaxSpeed, this.zBaseSpeed + this.elapsedTime * this.zRampRate);
+
+        // إحساس الحركة: الكاميرا بتتحرك ناحية الحارة اللي فيها اللاعب وبتتنفس مع الجري
+        const swayTarget = (this.currentLane - 1) * 18;
+        this.camSway = Phaser.Math.Linear(this.camSway, swayTarget, 0.07);
+        const speedT = Phaser.Math.Clamp((this.zSpeed - this.zBaseSpeed) / (this.zMaxSpeed - this.zBaseSpeed), 0, 1);
+        this.cameras.main.scrollX = this.camSway + Math.sin(this.elapsedTime * 9) * 1.6;
+        this.cameras.main.scrollY = Math.sin(this.elapsedTime * 7.5) * (1.6 + speedT * 2.4);
+        this.cameras.main.setZoom(1 + speedT * 0.07);
+        this.drawSpeedLines(dt, speedT);
 
         // الأرضية بتتحرك (إحساس الجري)
         // الخلفية بتتحرك لأسفل (إحساس الحركة للأمام)
@@ -426,6 +461,7 @@ export default class GameScene extends Phaser.Scene {
         this.lives--;
         this.lifeText.setText("Lives : " + this.lives);
         this.invincible = true;
+        this.cameras.main.shake(180, 0.008);
         this.player.setTint(0xff0000);
         this.time.delayedCall(500, () => {
             this.player.clearTint();
@@ -438,8 +474,84 @@ export default class GameScene extends Phaser.Scene {
     }
 
     // =========================
-    // Game Over Screen
+    // خطوط السرعة
     // =========================
+    drawSpeedLines(dt, speedT) {
+        const g = this.speedLines;
+        g.clear();
+        const cx = this.scale.width / 2;
+        const cy = this.horizonY;
+        const maxR = Math.max(this.scale.width, this.scale.height) * 0.95;
+        g.lineStyle(2, 0xffffff, 0.06 + speedT * 0.34);
+        for (const L of this.lineData) {
+            L.r += dt * (0.30 + speedT * 0.85);
+            if (L.r > 1) {
+                L.r = 0;
+                L.a = Phaser.Math.FloatBetween(Math.PI * 0.18, Math.PI * 0.82);
+                L.len = Phaser.Math.FloatBetween(0.10, 0.22);
+            }
+            const dx = Math.cos(L.a);
+            const dy = Math.sin(L.a) * 0.6;
+            const r1 = L.r * maxR;
+            const r2 = (L.r + L.len) * maxR;
+            g.lineBetween(cx + dx * r1, cy + dy * r1, cx + dx * r2, cy + dy * r2);
+        }
+    }
+
+    // =========================
+    // إيقاف مؤقت
+    // =========================
+
+    togglePause() {
+        if (this.gameOver) return;
+        if (this.isPaused) { this.resumeGame(); return; }
+
+        this.isPaused = true;
+        this.tweens.pauseAll();
+        this.time.paused = true;
+        if (this.music) this.music.pause();
+
+        const w = this.scale.width, h = this.scale.height;
+        this.pauseOverlay = this.add.container(0, 0).setDepth(300);
+
+        const bg = this.add.rectangle(w / 2, h / 2, w, h, 0x000000, 0.72);
+        const title = this.add.text(w / 2, h * 0.36, "PAUSED", {
+            fontSize: "42px", fontStyle: "bold", color: "#ffffff",
+            stroke: "#000000", strokeThickness: 5
+        }).setOrigin(0.5);
+
+        const resume = this.add.text(w / 2, h * 0.54, "RESUME", {
+            fontSize: "28px", fontStyle: "bold", backgroundColor: "#00C853",
+            color: "#ffffff", padding: { left: 28, right: 28, top: 12, bottom: 12 }
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        resume.on("pointerdown", () => this.resumeGame());
+
+        const menu = this.add.text(w / 2, h * 0.67, "MAIN MENU", {
+            fontSize: "20px", color: "#cccccc",
+            stroke: "#000000", strokeThickness: 3
+        }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+        menu.on("pointerdown", () => {
+            if (this.music) this.music.stop();
+            this.scene.start("MenuScene");
+        });
+
+        this.pauseOverlay.add([bg, title, resume, menu]);
+    }
+
+    resumeGame() {
+        this.isPaused = false;
+        this.tweens.resumeAll();
+        this.time.paused = false;
+        if (this.music && this.registry.get("musicOn") !== false) this.music.resume();
+        if (this.pauseOverlay) {
+            this.pauseOverlay.destroy(true);
+            this.pauseOverlay = null;
+        }
+    }
+
+    // =========================
+    // Game Over Screen
+    // ========================
 
     showGameOver() {
         this.gameOver = true;
@@ -457,17 +569,35 @@ export default class GameScene extends Phaser.Scene {
             color: "#ff3333", stroke: "#000000", strokeThickness: 6
         }).setOrigin(0.5).setDepth(201);
 
-        this.add.text(width / 2, height * 0.45, "Score : " + Math.floor(this.score), {
+        const finalScore = Math.floor(this.score);
+        const previousBest = SaveManager.getBestScore();
+        const isNewBest = finalScore > previousBest;
+        SaveManager.setBestScore(finalScore);
+        const bestNow = Math.max(finalScore, previousBest);
+
+        this.add.text(width / 2, height * 0.45, "Score : " + finalScore, {
             fontSize: "28px", color: "#ffffff",
             stroke: "#000000", strokeThickness: 4
         }).setOrigin(0.5).setDepth(201);
 
-        this.add.text(width / 2, height * 0.53, "Coins : " + this.coinsCollected, {
+        this.add.text(width / 2, height * 0.52, "BEST : " + bestNow, {
+            fontSize: "24px", color: isNewBest ? "#ffd54f" : "#9fd3ff",
+            stroke: "#000000", strokeThickness: 3
+        }).setOrigin(0.5).setDepth(201);
+
+        if (isNewBest) {
+            this.add.text(width / 2, height * 0.585, "NEW RECORD!", {
+                fontSize: "22px", fontStyle: "bold", color: "#00E676",
+                stroke: "#000000", strokeThickness: 4
+            }).setOrigin(0.5).setDepth(201);
+        }
+
+        this.add.text(width / 2, height * 0.645, "Coins : " + this.coinsCollected, {
             fontSize: "24px", color: "#ffd54f",
             stroke: "#000000", strokeThickness: 3
         }).setOrigin(0.5).setDepth(201);
 
-        const retryBtn = this.add.text(width / 2, height * 0.68, "▶  PLAY AGAIN", {
+        const retryBtn = this.add.text(width / 2, height * 0.75, "PLAY AGAIN", {
             fontSize: "30px", fontStyle: "bold",
             backgroundColor: "#00C853", color: "#ffffff",
             padding: { left: 28, right: 28, top: 14, bottom: 14 }
@@ -475,7 +605,7 @@ export default class GameScene extends Phaser.Scene {
 
         retryBtn.on("pointerdown", () => this.scene.restart());
 
-        const menuBtn = this.add.text(width / 2, height * 0.80, "MAIN MENU", {
+        const menuBtn = this.add.text(width / 2, height * 0.86, "MAIN MENU", {
             fontSize: "22px", color: "#cccccc",
             stroke: "#000000", strokeThickness: 3
         }).setOrigin(0.5).setDepth(201).setInteractive();
