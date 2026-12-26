@@ -16,7 +16,7 @@ export default class GameScene extends Phaser.Scene {
         // خلفية ثابتة تملأ الشاشة
         // =========================
         this.background = this.add.image(width / 2, height / 2, "background");
-        this.background.setDisplaySize(width, height)
+        this.background.setDisplaySize(width * 1.16, height * 1.16)
         this.background.setDepth(0);
      
         if (this.cache.audio.exists("music") && this.registry.get("musicOn") !== false) {
@@ -90,6 +90,20 @@ export default class GameScene extends Phaser.Scene {
 
         const isDesktop = this.sys.game.device.os.desktop;
         this.duckScaleFactor = isDesktop ? 0.55 : 0.4;
+
+        // =========================
+        // إحساس الحركة: خطوط السرعة + اهتزاز الكاميرا
+        // =========================
+        this.camSway = 0;
+        this.speedLines = this.add.graphics().setDepth(45);
+        this.lineData = [];
+        for (let i = 0; i < 20; i++) {
+            this.lineData.push({
+                a: Phaser.Math.FloatBetween(Math.PI * 0.18, Math.PI * 0.82),
+                r: Math.random(),
+                len: Phaser.Math.FloatBetween(0.10, 0.22)
+            });
+        }
 
         // =========================
         // العوائق والعملات
@@ -333,6 +347,15 @@ export default class GameScene extends Phaser.Scene {
         this.elapsedTime += dt;
         this.zSpeed = Math.min(this.zMaxSpeed, this.zBaseSpeed + this.elapsedTime * this.zRampRate);
 
+        // إحساس الحركة: الكاميرا بتتحرك ناحية الحارة اللي فيها اللاعب وبتتنفس مع الجري
+        const swayTarget = (this.currentLane - 1) * 18;
+        this.camSway = Phaser.Math.Linear(this.camSway, swayTarget, 0.07);
+        const speedT = Phaser.Math.Clamp((this.zSpeed - this.zBaseSpeed) / (this.zMaxSpeed - this.zBaseSpeed), 0, 1);
+        this.cameras.main.scrollX = this.camSway + Math.sin(this.elapsedTime * 9) * 1.6;
+        this.cameras.main.scrollY = Math.sin(this.elapsedTime * 7.5) * (1.6 + speedT * 2.4);
+        this.cameras.main.setZoom(1 + speedT * 0.07);
+        this.drawSpeedLines(dt, speedT);
+
         // الأرضية بتتحرك (إحساس الجري)
         // الخلفية بتتحرك لأسفل (إحساس الحركة للأمام)
         this.background.tilePositionY += this.zSpeed * 3 * dt;
@@ -438,6 +461,7 @@ export default class GameScene extends Phaser.Scene {
         this.lives--;
         this.lifeText.setText("Lives : " + this.lives);
         this.invincible = true;
+        this.cameras.main.shake(180, 0.008);
         this.player.setTint(0xff0000);
         this.time.delayedCall(500, () => {
             this.player.clearTint();
@@ -446,6 +470,31 @@ export default class GameScene extends Phaser.Scene {
         if (this.lives <= 0) {
             if (this.registry.get("sfxOn") !== false && this.cache.audio.exists("gameOver")) this.sound.play("gameOver");
             this.showGameOver();
+        }
+    }
+
+    // =========================
+    // خطوط السرعة
+    // =========================
+    drawSpeedLines(dt, speedT) {
+        const g = this.speedLines;
+        g.clear();
+        const cx = this.scale.width / 2;
+        const cy = this.horizonY;
+        const maxR = Math.max(this.scale.width, this.scale.height) * 0.95;
+        g.lineStyle(2, 0xffffff, 0.06 + speedT * 0.34);
+        for (const L of this.lineData) {
+            L.r += dt * (0.30 + speedT * 0.85);
+            if (L.r > 1) {
+                L.r = 0;
+                L.a = Phaser.Math.FloatBetween(Math.PI * 0.18, Math.PI * 0.82);
+                L.len = Phaser.Math.FloatBetween(0.10, 0.22);
+            }
+            const dx = Math.cos(L.a);
+            const dy = Math.sin(L.a) * 0.6;
+            const r1 = L.r * maxR;
+            const r2 = (L.r + L.len) * maxR;
+            g.lineBetween(cx + dx * r1, cy + dy * r1, cx + dx * r2, cy + dy * r2);
         }
     }
 
