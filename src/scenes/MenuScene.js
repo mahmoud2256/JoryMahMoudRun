@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import SaveManager from "../managers/SaveManager.js";
 
 export default class MenuScene extends Phaser.Scene {
 
@@ -50,6 +51,21 @@ export default class MenuScene extends Phaser.Scene {
             }
         ).setOrigin(0.5);
 
+        const best = SaveManager.getBestScore();
+        if (best > 0) {
+            this.add.text(
+                this.scale.width / 2,
+                325,
+                "BEST SCORE : " + best,
+                {
+                    fontFamily: "Arial",
+                    fontSize: "18px",
+                    fontStyle: "bold",
+                    color: "#9FD3FF"
+                }
+            ).setOrigin(0.5);
+        }
+
         const playButton = this.add.text(
             this.scale.width / 2,
             390,
@@ -79,7 +95,7 @@ export default class MenuScene extends Phaser.Scene {
         const musicBtn = this.add.text(
         this.scale.width / 2,
         460,
-        "🎵 Music : ON",
+        "Music : ON",
     {
         fontFamily: "Arial",
         fontSize: "22px",
@@ -91,7 +107,8 @@ export default class MenuScene extends Phaser.Scene {
 
         musicBtn.on("pointerdown", () => {
         musicOn = !musicOn;
-        musicBtn.setText("🎵 Music : " + (musicOn ? "ON" : "OFF"));
+        musicBtn.setText("Music : " + (musicOn ? "ON" : "OFF"));
+        musicBtn.setColor(musicOn ? "#ffffff" : "#8888aa");
         this.registry.set("musicOn", musicOn);
 });
 
@@ -100,7 +117,7 @@ export default class MenuScene extends Phaser.Scene {
         const sfxBtn = this.add.text(
         this.scale.width / 2,
         520,
-        "🔊 Sound : ON",
+        "Sound : ON",
     {
         fontFamily: "Arial",
         fontSize: "22px",
@@ -112,7 +129,8 @@ export default class MenuScene extends Phaser.Scene {
 
         sfxBtn.on("pointerdown", () => {
         sfxOn = !sfxOn;
-        sfxBtn.setText("🔊 Sound : " + (sfxOn ? "ON" : "OFF"));
+        sfxBtn.setText("Sound : " + (sfxOn ? "ON" : "OFF"));
+        sfxBtn.setColor(sfxOn ? "#ffffff" : "#8888aa");
         this.registry.set("sfxOn", sfxOn);
 });
 
