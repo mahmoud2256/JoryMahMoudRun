@@ -111,8 +111,8 @@ export default class GameScene extends Phaser.Scene {
         // =========================
         this.roadGfx = this.add.graphics().setDepth(6);
         this.roadDashes = [];
-        const DASH_COUNT = 12;
-        this.dashLenZ = 2.8;
+        const DASH_COUNT = 22;
+        this.dashLenZ = 1.7;
         for (let i = 0; i < DASH_COUNT; i++) {
             this.roadDashes.push({ z: (i / DASH_COUNT) * this.SPAWN_Z });
         }
@@ -120,7 +120,7 @@ export default class GameScene extends Phaser.Scene {
         // =========================
         // دورة الليل والنهار
         // =========================
-        this.dayCycleSeconds = 75;
+        this.dayCycleSeconds = 190;
         this.timeOverlay = this.add.rectangle(
             width / 2, height / 2, width * 2.4, height * 2.4, 0x0a1440, 0
         ).setDepth(3);
@@ -465,7 +465,7 @@ export default class GameScene extends Phaser.Scene {
             slime: { tex: "slime", w: 82, h: 64 },
             cone:  { tex: "coneTex", w: 64, h: 88 },
             crate: { tex: "crateTex", w: 88, h: 82 },
-            gate:  { tex: "gateTex", w: 132, h: this.standHeight * 1.05 },
+            gate:  { tex: "gateTex", w: 124, h: this.standHeight * 0.85 },
             coin:  { tex: "coin", w: 40, h: 40 }
         };
         const def = defs[type] || defs.slime;
@@ -564,14 +564,14 @@ export default class GameScene extends Phaser.Scene {
 
             const hA = this.roadHalfAtDepth(dA);
             const hB = this.roadHalfAtDepth(dB);
-            const wA = 10 * (hA / this.nearHalfWidth);
-            const wB = 10 * (hB / this.nearHalfWidth);
-            const alpha = 0.92 * (1 - Math.pow(dA, 2.2));
+            const wA = 8 * (hA / this.nearHalfWidth);
+            const wB = 8 * (hB / this.nearHalfWidth);
+            const alpha = 0.72 * (1 - Math.pow(dA, 2.2));
 
             g.fillStyle(0xf4f4ee, alpha);
             for (const side of [-1, 1]) {
-                const xA = this.cxRoad + side * hA * 0.5;
-                const xB = this.cxRoad + side * hB * 0.5;
+                const xA = this.cxRoad + side * hA * 0.97;
+                const xB = this.cxRoad + side * hB * 0.97;
                 g.fillPoints([
                     { x: xA - wA / 2, y: yA },
                     { x: xA + wA / 2, y: yA },
@@ -645,17 +645,26 @@ export default class GameScene extends Phaser.Scene {
         // ---- صندوق خشب ----
         g.clear();
         g.fillStyle(0x000000, 0.18);
-        g.fillEllipse(100, 192, 150, 22);
-        g.fillStyle(0x8a5a2b, 1);
-        g.fillRect(28, 60, 144, 132);
-        g.fillStyle(0xa9713a, 1);
-        g.fillRect(38, 70, 124, 112);
+        g.fillEllipse(100, 190, 152, 22);
+        // وش الصندوق
+        g.fillStyle(0xb07a3f, 1);
+        g.fillRect(30, 74, 140, 114);
+        // السطح العلوي (إحساس 3D)
+        g.fillStyle(0xd39a58, 1);
+        g.fillPoints([
+            { x: 30, y: 74 }, { x: 52, y: 52 }, { x: 192, y: 52 }, { x: 170, y: 74 }
+        ], true);
+        // ألواح أفقية
+        g.fillStyle(0x8d5c2b, 1);
+        g.fillRect(30, 108, 140, 7);
+        g.fillRect(30, 145, 140, 7);
+        // حواف
         g.fillStyle(0x6d4520, 1);
-        g.fillRect(28, 60, 144, 12);
-        g.fillRect(28, 180, 144, 12);
-        g.lineStyle(9, 0x6d4520, 1);
-        g.lineBetween(44, 76, 156, 176);
-        g.lineBetween(156, 76, 44, 176);
+        g.fillRect(30, 74, 8, 114);
+        g.fillRect(162, 74, 8, 114);
+        g.fillRect(30, 180, 140, 8);
+        g.fillStyle(0xe0c090, 0.55);
+        g.fillRect(40, 82, 122, 5);
         g.generateTexture("crateTex", 200, 200);
 
         g.destroy();
